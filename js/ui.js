@@ -109,6 +109,13 @@ window.UI = {
         this.showToast(`[${src.name}]에서 가져왔습니다.`);
     },
 
+    renderRules: function() {
+        ['common', 'play', 'spectator'].forEach(k => { const el = document.getElementById(`set-rules-${k}`); if(el) el.value = API.getRules(k); });
+        const b = Store.state.rulesBackup; const box = document.getElementById('rules-backup-box'); if(!box) return;
+        box.style.display = b ? 'block' : 'none';
+        if(b) document.getElementById('rules-backup').value = [b.global && `===== 이전 전체 서술 지침 =====\n${b.global}`, b.spectator && `===== 이전 관전 지침 =====\n${b.spectator}`].filter(x => x).join('\n\n');
+    },
+
     applyTheme: function() {
         const theme = Store.state.theme === 'light' ? 'light' : 'dark';
         document.documentElement.dataset.theme = theme;

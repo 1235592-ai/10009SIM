@@ -17,8 +17,7 @@ window.App = {
         // 채팅 응답을 백그라운드에서도 받을 수 있게 일꾼(sw.js)을 등록한다. 실패해도 앱은 그대로 동작한다.
         if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
         UI.renderApiSettings();
-        const rulesEl = document.getElementById('set-global-rules'); if(rulesEl) rulesEl.value = API.getRules();
-        const specEl = document.getElementById('set-spectator-rules'); if(specEl) specEl.value = API.getSpectatorRules();
+        UI.renderRules();
 
         history.replaceState({ page: 'lobby' }, "");
         document.getElementById('game-container').style.display = 'none';
