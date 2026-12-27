@@ -1,7 +1,7 @@
 window.Store = {
     VERSION: 100,
     state: {
-        provider: 'gemini', historyLimit: 25, replyLength: 1500, claudeCacheTtl: '1h', theme: 'dark', apiKey: '', modelName: 'gemini-3.8-flash', baseUrl: '', providerConfigs: {}, globalRules: '', spectatorRules: '', worldTagsMigrated: false, lobbyBgUrl: '',
+        provider: 'gemini', historyLimit: 25, replyLength: 1500, claudeCacheTtl: '1h', theme: 'dark', apiKey: '', modelName: 'gemini-3.8-flash', baseUrl: '', providerConfigs: {}, rules: { common: '', play: '', spectator: '' }, rulesBackup: null, worldTagsMigrated: false, lobbyBgUrl: '',
         safety: {},
         roomTags: [], worlds: [], rooms: [], activeRoomId: null, activeWorldId: null
     },
@@ -36,8 +36,9 @@ window.Store = {
             this.state.worldTagsMigrated = !!master.worldTagsMigrated;
             this.state.baseUrl = master.baseUrl || '';
             this.state.providerConfigs = master.providerConfigs || {};
-            this.state.globalRules = master.globalRules || '';
-            this.state.spectatorRules = master.spectatorRules || '';
+            this.state.rules = Object.assign({ common: '', play: '', spectator: '' }, master.rules || {});
+            // 지침을 세 칸으로 나누기 전에 직접 고쳐 둔 글은 지우지 않고 보관해 설정에서 볼 수 있게 한다
+            this.state.rulesBackup = master.rulesBackup || (!master.rules && (master.globalRules || master.spectatorRules) ? { global: master.globalRules || '', spectator: master.spectatorRules || '' } : null);
             this.state.historyLimit = master.historyLimit || 25;
             this.state.replyLength = master.replyLength || 1500;
             this.state.claudeCacheTtl = master.claudeCacheTtl || '1h';
@@ -113,22 +114,12 @@ window.Store = {
     // 내 캐릭터가 지정되지 않은 시나리오는 관전 모드로 본다
     isSpectator: function(r) { return !r || !r.worldInstance.characters.some(c => c.id === r.myCharId && c.id !== 'sys'); },
     clearMyChar: function() { const r = this.getActiveRoom(); if(!r) return; this.syncCharDOM(); r.myCharId = null; this.forceSave(); UI.renderCharacters(); App.loadActiveRoom(true); UI.showToast("관전 모드로 전환했습니다."); },
-    saveSpectatorRules: function() {
-        const val = document.getElementById('set-spectator-rules').value;
-        this.state.spectatorRules = val.trim() === API.DEFAULT_SPECTATOR_RULES.trim() ? '' : val;
-        this.forceSave(); UI.showToast("관전 지침이 저장되었습니다.");
-    },
-    resetSpectatorRules: function() {
-        if(!confirm("관전 지침을 기본값으로 되돌리시겠습니까?\n(직접 수정한 내용은 사라집니다)")) return;
-        this.state.spectatorRules = ''; document.getElementById('set-spectator-rules').value = API.DEFAULT_SPECTATOR_RULES;
-        this.forceSave(); UI.showToast("기본 관전 지침으로 되돌렸습니다.");
-    },
 
     setTheme: function(theme) { this.state.theme = theme === 'light' ? 'light' : 'dark'; UI.applyTheme(); this.forceSave(); },
 
     masterSettings: function() {
         const s = this.state;
-        return { provider: s.provider, historyLimit: s.historyLimit, replyLength: s.replyLength, claudeCacheTtl: s.claudeCacheTtl, theme: s.theme, apiKey: s.apiKey, modelName: s.modelName, baseUrl: s.baseUrl, providerConfigs: s.providerConfigs, globalRules: s.globalRules, spectatorRules: s.spectatorRules, worldTagsMigrated: s.worldTagsMigrated, safety: s.safety, roomTags: s.roomTags, lobbyBgUrl: s.lobbyBgUrl };
+        return { provider: s.provider, historyLimit: s.historyLimit, replyLength: s.replyLength, claudeCacheTtl: s.claudeCacheTtl, theme: s.theme, apiKey: s.apiKey, modelName: s.modelName, baseUrl: s.baseUrl, providerConfigs: s.providerConfigs, rules: s.rules, rulesBackup: s.rulesBackup, worldTagsMigrated: s.worldTagsMigrated, safety: s.safety, roomTags: s.roomTags, lobbyBgUrl: s.lobbyBgUrl };
     },
 
     // 현재 입력된 키/모델을 서비스별로 따로 보관해 두어, 서비스를 바꿔도 이전 키가 지워지지 않게 한다.
@@ -166,18 +157,16 @@ window.Store = {
         UI.showToast(`${API.PROVIDERS[provider].label}(으)로 전환했습니다.`);
     },
 
-    saveGlobalRules: function() {
-        const val = document.getElementById('set-global-rules').value;
-        this.state.globalRules = val.trim() === API.DEFAULT_RULES.trim() ? '' : val;
-        this.forceSave();
-        UI.showToast("전체 서술 지침이 저장되었습니다.");
+    RULE_NAMES: { common: '공통 서술 지침', play: '참여 지침', spectator: '관전 지침' },
+    saveRules: function(kind) {
+        const val = document.getElementById(`set-rules-${kind}`).value;
+        this.state.rules[kind] = val.trim() === RULES[kind].trim() ? '' : val;
+        this.forceSave(); UI.showToast(`${this.RULE_NAMES[kind]}이 저장되었습니다.`);
     },
-    resetGlobalRules: function() {
-        if(!confirm("전체 서술 지침을 기본값으로 되돌리시겠습니까?\n(직접 수정한 내용은 사라집니다)")) return;
-        this.state.globalRules = '';
-        document.getElementById('set-global-rules').value = API.DEFAULT_RULES;
-        this.forceSave();
-        UI.showToast("기본 지침으로 되돌렸습니다.");
+    resetRules: function(kind) {
+        if(!confirm(`${this.RULE_NAMES[kind]}을 기본값으로 되돌리시겠습니까?\n(직접 수정한 내용은 사라집니다)`)) return;
+        this.state.rules[kind] = ''; this.forceSave(); UI.renderRules();
+        UI.showToast(`${this.RULE_NAMES[kind]}을 기본값으로 되돌렸습니다.`);
     },
     
     // 세계관 이름과 같은 세계관 태그를 찾고, 없으면 만든다. 태그 id를 반환.
@@ -317,7 +306,7 @@ window.Store = {
                 
                 this.db = await this.openDB();
                 const tx = this.db.transaction(['master', 'worlds', 'rooms'], 'readwrite');
-                tx.objectStore('master').put({id:'main', provider:st.provider||'gemini', apiKey:st.apiKey||'', modelName:st.modelName||'gemini-3.8-flash', worldTagsMigrated:!!st.worldTagsMigrated, baseUrl:st.baseUrl||'', providerConfigs:st.providerConfigs||{}, globalRules:st.globalRules||'', spectatorRules:st.spectatorRules||'', historyLimit:st.historyLimit||25, replyLength:st.replyLength||1500, claudeCacheTtl:st.claudeCacheTtl||'1h', theme:st.theme||'dark', safety:st.safety||this.state.safety, roomTags:st.roomTags||[], lobbyBgUrl:st.lobbyBgUrl||''});
+                tx.objectStore('master').put({id:'main', provider:st.provider||'gemini', apiKey:st.apiKey||'', modelName:st.modelName||'gemini-3.8-flash', worldTagsMigrated:!!st.worldTagsMigrated, baseUrl:st.baseUrl||'', providerConfigs:st.providerConfigs||{}, rules:st.rules, rulesBackup:st.rulesBackup||null, globalRules:st.globalRules||'', spectatorRules:st.spectatorRules||'', historyLimit:st.historyLimit||25, replyLength:st.replyLength||1500, claudeCacheTtl:st.claudeCacheTtl||'1h', theme:st.theme||'dark', safety:st.safety||this.state.safety, roomTags:st.roomTags||[], lobbyBgUrl:st.lobbyBgUrl||''});
                 if(st.worlds) { st.worlds.forEach(w => { if(!w.keywords) w.keywords=[]; tx.objectStore('worlds').put(w); }); }
                 if(st.rooms) st.rooms.forEach(rm => tx.objectStore('rooms').put(rm));
                 tx.oncomplete = () => { alert("복원 완료! 앱을 재시작합니다."); window.location.reload(); };
